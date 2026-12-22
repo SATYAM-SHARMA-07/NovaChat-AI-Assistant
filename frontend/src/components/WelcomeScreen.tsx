@@ -30,7 +30,7 @@ const SUGGESTIONS = [
 export function WelcomeScreen({ onSelectPrompt }: WelcomeScreenProps) {
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col items-center justify-center px-4 py-12 text-center animate-fade-in-up">
-      <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-accent-500 to-accent-700 shadow-xl shadow-accent-600/25 ring-1 ring-accent-400/30">
+      <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-accent-500 to-accent-700 shadow-xl shadow-accent-600/25 ring-1 ring-accent-400/30 animate-gentle-float">
         <Sparkles className="h-7 w-7 text-white" />
       </div>
 
@@ -42,12 +42,13 @@ export function WelcomeScreen({ onSelectPrompt }: WelcomeScreenProps) {
       </p>
 
       <div className="mt-9 grid w-full grid-cols-1 gap-3 text-left sm:grid-cols-2">
-        {SUGGESTIONS.map(({ icon: Icon, title, prompt }) => (
+        {SUGGESTIONS.map(({ icon: Icon, title, prompt }, idx) => (
           <button
             key={title}
             type="button"
             onClick={() => onSelectPrompt(prompt)}
-            className="group rounded-2xl border border-slate-200 bg-white/80 p-4 shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:border-accent-400/60 hover:bg-white hover:shadow-md dark:border-navy-700/70 dark:bg-navy-900/60 dark:hover:border-accent-500/40 dark:hover:bg-navy-850/90 dark:hover:shadow-lg dark:hover:shadow-accent-950/50"
+            style={{ animationDelay: `${80 + idx * 75}ms` }}
+            className="group rounded-2xl border border-slate-200 bg-white/80 p-4 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-accent-400/60 hover:bg-white hover:shadow-md active:scale-[0.99] dark:border-navy-700/70 dark:bg-navy-900/60 dark:hover:border-accent-500/40 dark:hover:bg-navy-850/90 dark:hover:shadow-lg dark:hover:shadow-accent-950/50 animate-card-in"
           >
             <div className="mb-2 flex items-center gap-2">
               <Icon className="h-4 w-4 text-accent-600 transition-transform group-hover:scale-110 dark:text-accent-400" />

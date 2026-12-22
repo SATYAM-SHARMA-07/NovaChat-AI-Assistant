@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { ArrowDown } from 'lucide-react';
 import { ChatInput } from './components/ChatInput';
 import { ChatMessage } from './components/ChatMessage';
@@ -6,6 +6,7 @@ import { ErrorBanner } from './components/ErrorBanner';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { TypingIndicator } from './components/TypingIndicator';
+import { WaterDropletBackground } from './components/WaterDropletBackground';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import {
   checkBackendHealth,
@@ -91,8 +92,51 @@ export default function App() {
     }
   }, [theme]);
 
-  const toggleTheme = () => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  const toggleTheme = (event?: ReactMouseEvent<HTMLButtonElement>) => {
+    const nextTheme: Theme = theme === 'dark' ? 'light' : 'dark';
+    const doc = document as Document & {
+      startViewTransition?: (cb: () => void) => { ready: Promise<void> };
+    };
+    const prefersReducedMotion = window.matchMedia?.(
+      '(prefers-reduced-motion: reduce)',
+    ).matches;
+
+    if (!doc.startViewTransition || prefersReducedMotion) {
+      setTheme(nextTheme);
+      return;
+    }
+
+    const x = event ? event.clientX : window.innerWidth - 40;
+    const y = event ? event.clientY : 28;
+    const endRadius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y),
+    );
+
+    const transition = doc.startViewTransition(() => {
+      document.documentElement.classList.toggle('dark', nextTheme === 'dark');
+      setTheme(nextTheme);
+    });
+
+    transition.ready
+      .then(() => {
+        document.documentElement.animate(
+          {
+            clipPath: [
+              `circle(0px at ${x}px ${y}px)`,
+              `circle(${endRadius}px at ${x}px ${y}px)`,
+            ],
+          },
+          {
+            duration: 480,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            pseudoElement: '::view-transition-new(root)',
+          },
+        );
+      })
+      .catch(() => {
+        // Ignore aborted view transitions
+      });
   };
 
   // Find index of last assistant message for the Regenerate button
@@ -489,7 +533,10 @@ export default function App() {
         geminiConfigured={geminiConfigured}
       />
 
-      <main className="relative flex min-w-0 flex-1 flex-col bg-[radial-gradient(ellipse_at_top,_rgba(59,130,246,0.08),_transparent_55%)] dark:bg-[radial-gradient(ellipse_at_top,_rgba(37,99,235,0.10),_transparent_55%)]">
+      <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-[radial-gradient(ellipse_at_top,_rgba(59,130,246,0.08),_transparent_55%)] dark:bg-[radial-gradient(ellipse_at_top,_rgba(37,99,235,0.10),_transparent_55%)]">
+        <WaterDropletBackground />
+
+        <div className="relative z-10 flex min-h-0 flex-1 flex-col">
         <Header
           title={activeConversation?.title ?? 'New Chat'}
           modelName={modelName}
@@ -517,6 +564,7 @@ export default function App() {
                   message={message}
                   isLastAssistant={index === lastAssistantIndex}
                   isLoading={isLoading}
+                  isStreaming={isLoading && index === lastAssistantIndex}
                   onEditMessage={(id, content) => void handleEditMessage(id, content)}
                   onRegenerate={() => void handleRegenerate()}
                 />
@@ -560,6 +608,7 @@ export default function App() {
           onStop={stopGenerating}
           isLoading={isLoading}
         />
+        </div>
       </main>
     </div>
   );

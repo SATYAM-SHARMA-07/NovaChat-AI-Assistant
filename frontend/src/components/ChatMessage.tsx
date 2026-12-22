@@ -17,6 +17,7 @@ interface ChatMessageProps {
   message: ChatMessageType;
   isLastAssistant?: boolean;
   isLoading?: boolean;
+  isStreaming?: boolean;
   onEditMessage?: (id: string, newContent: string) => void;
   onRegenerate?: () => void;
 }
@@ -66,7 +67,7 @@ function CodeBlock({ language, children }: CodeBlockProps) {
         >
           {copied ? (
             <>
-              <Check className="h-3 w-3 text-emerald-400" />
+              <Check className="h-3 w-3 text-emerald-400 animate-check-pop" />
               <span className="text-emerald-400">Copied</span>
             </>
           ) : (
@@ -110,6 +111,7 @@ export function ChatMessage({
   message,
   isLastAssistant = false,
   isLoading = false,
+  isStreaming = false,
   onEditMessage,
   onRegenerate,
 }: ChatMessageProps) {
@@ -255,6 +257,9 @@ export function ChatMessage({
                 >
                   {message.content}
                 </ReactMarkdown>
+                {isStreaming && (
+                  <span className="streaming-cursor" aria-hidden="true" />
+                )}
               </div>
             )}
           </div>
@@ -287,7 +292,7 @@ export function ChatMessage({
                 aria-label={isUser ? 'Copy message' : 'Copy response'}
               >
                 {copiedResponse ? (
-                  <Check className="h-3 w-3 text-emerald-500 dark:text-emerald-400" />
+                  <Check className="h-3 w-3 text-emerald-500 dark:text-emerald-400 animate-check-pop" />
                 ) : (
                   <Copy className="h-3 w-3" />
                 )}

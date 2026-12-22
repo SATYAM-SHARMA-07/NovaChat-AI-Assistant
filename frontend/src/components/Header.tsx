@@ -1,3 +1,4 @@
+import { type MouseEvent } from 'react';
 import { Menu, Moon, Sun, Trash2 } from 'lucide-react';
 
 interface HeaderProps {
@@ -6,7 +7,7 @@ interface HeaderProps {
   hasMessages: boolean;
   isLoading: boolean;
   theme: 'light' | 'dark';
-  onToggleTheme: () => void;
+  onToggleTheme: (event?: MouseEvent<HTMLButtonElement>) => void;
   onOpenSidebar: () => void;
   onClearConversation: () => void;
 }
@@ -47,8 +48,8 @@ export function Header({
       <div className="flex items-center gap-2">
         <button
           type="button"
-          onClick={onToggleTheme}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 dark:border-navy-700/80 dark:bg-navy-900/70 dark:text-slate-300 dark:hover:border-accent-500/40 dark:hover:bg-navy-800 dark:hover:text-amber-300"
+          onClick={(e) => onToggleTheme(e)}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-all hover:scale-105 hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 active:scale-95 dark:border-navy-700/80 dark:bg-navy-900/70 dark:text-slate-300 dark:hover:border-accent-500/40 dark:hover:bg-navy-800 dark:hover:text-amber-300"
           aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
           title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
         >
