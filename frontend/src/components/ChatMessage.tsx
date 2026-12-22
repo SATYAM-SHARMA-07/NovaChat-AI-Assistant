@@ -156,7 +156,7 @@ export function ChatMessage({
         }`}
       >
         {isUser && isEditing ? (
-          <div className="w-full min-w-[260px] rounded-2xl border border-accent-500/50 bg-navy-900 p-3 shadow-lg sm:min-w-[360px]">
+          <div className="w-full min-w-[260px] rounded-2xl border border-accent-500/50 bg-white p-3 shadow-lg dark:bg-navy-900 sm:min-w-[360px]">
             <textarea
               ref={textareaRef}
               value={draft}
@@ -169,7 +169,7 @@ export function ChatMessage({
                   handleCancelEdit();
                 }
               }}
-              className="w-full resize-none bg-transparent text-sm leading-relaxed text-slate-100 focus:outline-none"
+              className="w-full resize-none bg-transparent text-sm leading-relaxed text-slate-900 focus:outline-none dark:text-slate-100"
               rows={2}
               aria-label="Edit message"
             />
@@ -177,7 +177,7 @@ export function ChatMessage({
               <button
                 type="button"
                 onClick={handleCancelEdit}
-                className="inline-flex items-center gap-1 rounded-lg border border-navy-700 px-2.5 py-1 text-xs font-medium text-slate-300 transition-colors hover:bg-navy-800 hover:text-white"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:border-navy-700 dark:text-slate-300 dark:hover:bg-navy-800 dark:hover:text-white"
               >
                 <X className="h-3 w-3" />
                 Cancel
@@ -196,8 +196,8 @@ export function ChatMessage({
           <div
             className={`rounded-2xl px-4 py-3 text-sm leading-relaxed shadow-sm ${
               isUser
-                ? 'rounded-br-md bg-gradient-to-br from-accent-600 to-accent-700 text-white shadow-accent-950/40'
-                : 'rounded-bl-md border border-navy-700/70 bg-navy-900/90 text-slate-100'
+                ? 'rounded-br-md bg-gradient-to-br from-accent-600 to-accent-700 text-white shadow-accent-600/20 dark:shadow-accent-950/40'
+                : 'rounded-bl-md border border-slate-200 bg-white text-slate-900 dark:border-navy-700/70 dark:bg-navy-900/90 dark:text-slate-100'
             }`}
           >
             {isUser ? (
@@ -251,7 +251,7 @@ export function ChatMessage({
 
         {/* Timestamp & quick actions */}
         <div
-          className={`mt-1 flex items-center gap-2 px-1 text-[10px] text-slate-500 ${
+          className={`mt-1 flex items-center gap-2 px-1 text-[10px] text-slate-400 dark:text-slate-500 ${
             isUser ? 'flex-row-reverse' : 'flex-row'
           }`}
         >
@@ -262,12 +262,12 @@ export function ChatMessage({
               <button
                 type="button"
                 onClick={handleCopyMessage}
-                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-slate-400 transition-colors hover:bg-navy-800 hover:text-slate-100"
+                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-navy-800 dark:hover:text-slate-100"
                 title={isUser ? 'Copy message' : 'Copy response'}
                 aria-label={isUser ? 'Copy message' : 'Copy response'}
               >
                 {copiedResponse ? (
-                  <Check className="h-3 w-3 text-emerald-400" />
+                  <Check className="h-3 w-3 text-emerald-500 dark:text-emerald-400" />
                 ) : (
                   <Copy className="h-3 w-3" />
                 )}
@@ -280,7 +280,7 @@ export function ChatMessage({
                     setDraft(message.content);
                     setIsEditing(true);
                   }}
-                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-slate-400 transition-colors hover:bg-navy-800 hover:text-slate-100"
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-navy-800 dark:hover:text-slate-100"
                   title="Edit & resend"
                   aria-label="Edit message"
                 >
@@ -292,7 +292,7 @@ export function ChatMessage({
                 <button
                   type="button"
                   onClick={onRegenerate}
-                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-slate-400 transition-colors hover:bg-navy-800 hover:text-slate-100"
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-navy-800 dark:hover:text-slate-100"
                   title="Regenerate response"
                   aria-label="Regenerate response"
                 >
@@ -305,7 +305,7 @@ export function ChatMessage({
       </div>
 
       {isUser && (
-        <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-navy-700 bg-navy-800 text-slate-300">
+        <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-600 dark:border-navy-700 dark:bg-navy-800 dark:text-slate-300">
           <User className="h-4 w-4" />
         </div>
       )}

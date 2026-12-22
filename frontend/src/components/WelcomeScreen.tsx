@@ -34,10 +34,10 @@ export function WelcomeScreen({ onSelectPrompt }: WelcomeScreenProps) {
         <Sparkles className="h-7 w-7 text-white" />
       </div>
 
-      <h2 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
+      <h2 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
         How can I help you today?
       </h2>
-      <p className="mt-2.5 max-w-md text-sm leading-relaxed text-slate-400">
+      <p className="mt-2.5 max-w-md text-sm leading-relaxed text-slate-600 dark:text-slate-400">
         Ask questions, write code, brainstorm ideas, or explore complex topics with Markdown-formatted answers.
       </p>
 
@@ -47,13 +47,13 @@ export function WelcomeScreen({ onSelectPrompt }: WelcomeScreenProps) {
             key={title}
             type="button"
             onClick={() => onSelectPrompt(prompt)}
-            className="group rounded-2xl border border-navy-700/70 bg-navy-900/60 p-4 transition-all duration-150 hover:-translate-y-0.5 hover:border-accent-500/40 hover:bg-navy-850/90 hover:shadow-lg hover:shadow-accent-950/50"
+            className="group rounded-2xl border border-slate-200 bg-white/80 p-4 shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:border-accent-400/60 hover:bg-white hover:shadow-md dark:border-navy-700/70 dark:bg-navy-900/60 dark:hover:border-accent-500/40 dark:hover:bg-navy-850/90 dark:hover:shadow-lg dark:hover:shadow-accent-950/50"
           >
             <div className="mb-2 flex items-center gap-2">
-              <Icon className="h-4 w-4 text-accent-400 transition-transform group-hover:scale-110" />
-              <span className="text-sm font-medium text-slate-100">{title}</span>
+              <Icon className="h-4 w-4 text-accent-600 transition-transform group-hover:scale-110 dark:text-accent-400" />
+              <span className="text-sm font-medium text-slate-900 dark:text-slate-100">{title}</span>
             </div>
-            <p className="line-clamp-2 text-xs leading-relaxed text-slate-400">{prompt}</p>
+            <p className="line-clamp-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{prompt}</p>
           </button>
         ))}
       </div>

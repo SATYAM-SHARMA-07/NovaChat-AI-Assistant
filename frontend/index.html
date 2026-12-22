@@ -5,6 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>NovaChat — AI Assistant</title>
+    <script>
+      try {
+        if (localStorage.getItem('novachat_theme') === 'light') {
+          document.documentElement.classList.remove('dark');
+        } else {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -12,7 +21,7 @@
       rel="stylesheet"
     />
   </head>
-  <body class="bg-navy-950 text-slate-100 antialiased selection:bg-accent-500/30 selection:text-white">
+  <body class="bg-slate-50 text-slate-900 antialiased transition-colors duration-200 selection:bg-accent-500/25 selection:text-slate-900 dark:bg-navy-950 dark:text-slate-100 dark:selection:bg-accent-500/30 dark:selection:text-white">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

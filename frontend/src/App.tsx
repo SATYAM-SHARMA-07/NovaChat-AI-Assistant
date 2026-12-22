@@ -14,6 +14,17 @@ import {
 import type { ChatMessage as ChatMessageType, Conversation } from './types/chat';
 
 const STORAGE_KEY = 'novachat_conversations_v1';
+const THEME_STORAGE_KEY = 'novachat_theme';
+
+type Theme = 'light' | 'dark';
+
+function loadTheme(): Theme {
+  try {
+    return localStorage.getItem(THEME_STORAGE_KEY) === 'light' ? 'light' : 'dark';
+  } catch {
+    return 'dark';
+  }
+}
 
 function createId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -52,6 +63,25 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [modelName, setModelName] = useState<string | null>(null);
   const [geminiConfigured, setGeminiConfigured] = useState<boolean | null>(null);
+  const [theme, setTheme] = useState<Theme>(() => loadTheme());
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [theme]);
+
+  const toggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -357,7 +387,7 @@ export default function App() {
   };
 
   return (
-    <div className="flex h-full w-full overflow-hidden bg-navy-950 text-slate-100">
+    <div className="flex h-full w-full overflow-hidden bg-slate-50 text-slate-900 transition-colors duration-200 dark:bg-navy-950 dark:text-slate-100">
       <Sidebar
         conversations={conversations}
         activeConversationId={activeConversationId}
@@ -370,12 +400,14 @@ export default function App() {
         geminiConfigured={geminiConfigured}
       />
 
-      <main className="relative flex min-w-0 flex-1 flex-col bg-[radial-gradient(ellipse_at_top,_rgba(37,99,235,0.10),_transparent_55%)]">
+      <main className="relative flex min-w-0 flex-1 flex-col bg-[radial-gradient(ellipse_at_top,_rgba(59,130,246,0.08),_transparent_55%)] dark:bg-[radial-gradient(ellipse_at_top,_rgba(37,99,235,0.10),_transparent_55%)]">
         <Header
           title={activeConversation?.title ?? 'New Chat'}
           modelName={modelName}
           hasMessages={messages.length > 0}
           isLoading={isLoading}
+          theme={theme}
+          onToggleTheme={toggleTheme}
           onOpenSidebar={() => setSidebarOpen(true)}
           onClearConversation={handleClearConversation}
         />
