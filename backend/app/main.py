@@ -1,12 +1,13 @@
 """FastAPI application entry point for NovaChat."""
 
+import json
 import logging
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from .config import Settings, get_settings
 from .gemini_service import GeminiService, GeminiServiceError
@@ -88,3 +89,50 @@ async def chat(
 
     reply, model = await service.generate_reply(messages)
     return ChatResponse(reply=reply, model=model)
+
+
+@app.post("/api/chat/stream", tags=["Chat"])
+async def chat_stream(
+    payload: ChatRequest,
+    service: GeminiService = Depends(get_gemini_service),
+) -> StreamingResponse:
+    """Stream AI-generated tokens from Google Gemini using Server-Sent Events."""
+    messages = payload.normalized_messages()
+    if not messages or messages[-1].role != "user":
+        raise HTTPException(
+            status_code=400,
+            detail="The conversation must end with a non-empty user message.",
+        )
+
+    async def event_generator() -> AsyncIterator[str]:
+        model_name: str | None = None
+        sent_any = False
+        try:
+            async for chunk_text, chunk_model in service.stream_reply(messages):
+                sent_any = True
+                model_name = chunk_model
+                data = json.dumps({"delta": chunk_text, "model": chunk_model})
+                yield f"data: {data}\n\n"
+            if not sent_any:
+                err = json.dumps(
+                    {
+                        "error": "The Gemini model returned an empty response. Please try again."
+                    }
+                )
+                yield f"data: {err}\n\n"
+            else:
+                done = json.dumps({"done": True, "model": model_name})
+                yield f"data: {done}\n\n"
+        except GeminiServiceError as exc:
+            err = json.dumps({"error": exc.message, "status": exc.status_code})
+            yield f"data: {err}\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )

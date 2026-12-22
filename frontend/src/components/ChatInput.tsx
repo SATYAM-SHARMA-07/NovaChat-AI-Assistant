@@ -1,14 +1,15 @@
 import { useEffect, useRef, type FormEvent, type KeyboardEvent } from 'react';
-import { ArrowUp, Loader2 } from 'lucide-react';
+import { ArrowUp, Square } from 'lucide-react';
 
 interface ChatInputProps {
   value: string;
   onChange: (value: string) => void;
   onSend: () => void;
+  onStop: () => void;
   isLoading: boolean;
 }
 
-export function ChatInput({ value, onChange, onSend, isLoading }: ChatInputProps) {
+export function ChatInput({ value, onChange, onSend, onStop, isLoading }: ChatInputProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -20,7 +21,11 @@ export function ChatInput({ value, onChange, onSend, isLoading }: ChatInputProps
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!value.trim() || isLoading) return;
+    if (isLoading) {
+      onStop();
+      return;
+    }
+    if (!value.trim()) return;
     onSend();
   };
 
@@ -51,19 +56,27 @@ export function ChatInput({ value, onChange, onSend, isLoading }: ChatInputProps
           className="max-h-44 flex-1 resize-none bg-transparent py-2 text-sm leading-relaxed text-slate-100 placeholder-slate-500 focus:outline-none disabled:opacity-60"
           aria-label="Message input"
         />
-        <button
-          type="submit"
-          disabled={!canSend}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-600 text-white shadow-md shadow-accent-600/30 transition-all hover:bg-accent-500 active:scale-95 disabled:cursor-not-allowed disabled:bg-navy-800 disabled:text-slate-500 disabled:shadow-none"
-          aria-label="Send message"
-          title="Send message (Enter)"
-        >
-          {isLoading ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
+        {isLoading ? (
+          <button
+            type="button"
+            onClick={onStop}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-navy-600 bg-navy-800 text-slate-100 transition-all hover:border-red-500/50 hover:bg-red-500/20 hover:text-red-200 active:scale-95"
+            aria-label="Stop generating"
+            title="Stop generating"
+          >
+            <Square className="h-3.5 w-3.5 fill-current" />
+          </button>
+        ) : (
+          <button
+            type="submit"
+            disabled={!canSend}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-600 text-white shadow-md shadow-accent-600/30 transition-all hover:bg-accent-500 active:scale-95 disabled:cursor-not-allowed disabled:bg-navy-800 disabled:text-slate-500 disabled:shadow-none"
+            aria-label="Send message"
+            title="Send message (Enter)"
+          >
             <ArrowUp className="h-4 w-4 stroke-[2.5]" />
-          )}
-        </button>
+          </button>
+        )}
       </form>
       <p className="mx-auto mt-2 max-w-3xl text-center text-[11px] text-slate-500">
         Press <kbd className="rounded bg-navy-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">Enter</kbd> to send &middot;{' '}

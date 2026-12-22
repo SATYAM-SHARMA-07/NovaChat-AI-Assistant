@@ -9,7 +9,7 @@ import { WelcomeScreen } from './components/WelcomeScreen';
 import {
   checkBackendHealth,
   extractApiErrorMessage,
-  sendChatMessage,
+  streamChatMessage,
 } from './services/api';
 import type { ChatMessage as ChatMessageType, Conversation } from './types/chat';
 
@@ -46,6 +46,7 @@ export default function App() {
   });
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [isWaitingForFirstToken, setIsWaitingForFirstToken] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -53,10 +54,20 @@ export default function App() {
   const [geminiConfigured, setGeminiConfigured] = useState<boolean | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const activeConversation =
     conversations.find((c) => c.id === activeConversationId) ?? null;
   const messages = activeConversation?.messages ?? [];
+
+  // Find index of last assistant message for the Regenerate button
+  let lastAssistantIndex = -1;
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    if (messages[i].role === 'assistant') {
+      lastAssistantIndex = i;
+      break;
+    }
+  }
 
   // Persist conversations to localStorage
   useEffect(() => {
@@ -85,12 +96,27 @@ export default function App() {
     };
   }, []);
 
-  // Auto-scroll to newest message
+  // Cleanup any in-flight stream on unmount
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
+
+  // Auto-scroll to newest content
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length, isLoading]);
+  }, [messages.length, isLoading, messages[messages.length - 1]?.content]);
+
+  const stopGenerating = () => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setIsLoading(false);
+    setIsWaitingForFirstToken(false);
+  };
 
   const handleNewChat = () => {
+    stopGenerating();
     setActiveConversationId(null);
     setInput('');
     setError(null);
@@ -98,12 +124,22 @@ export default function App() {
   };
 
   const handleSelectConversation = (id: string) => {
+    stopGenerating();
     setActiveConversationId(id);
     setError(null);
     setLastFailedPrompt(null);
   };
 
+  const handleRenameConversation = (id: string, title: string) => {
+    setConversations((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, title } : c)),
+    );
+  };
+
   const handleDeleteConversation = (id: string) => {
+    if (activeConversationId === id) {
+      stopGenerating();
+    }
     setConversations((prev) => {
       const next = prev.filter((c) => c.id !== id);
       if (activeConversationId === id) {
@@ -120,12 +156,92 @@ export default function App() {
     handleDeleteConversation(activeConversationId);
   };
 
+  const runStreamForHistory = async (
+    targetConversationId: string,
+    historyForApi: ChatMessageType[],
+    retryLabel: string,
+  ) => {
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    const assistantId = createId();
+    let assistantInserted = false;
+
+    setIsLoading(true);
+    setIsWaitingForFirstToken(true);
+    setError(null);
+    setLastFailedPrompt(null);
+
+    try {
+      await streamChatMessage(
+        historyForApi.map(({ role, content }) => ({ role, content })),
+        {
+          signal: controller.signal,
+          onChunk: (delta, model) => {
+            if (model) setModelName(model);
+            setGeminiConfigured(true);
+
+            if (!assistantInserted) {
+              assistantInserted = true;
+              setIsWaitingForFirstToken(false);
+              const now = new Date().toISOString();
+              const assistantMessage: ChatMessageType = {
+                id: assistantId,
+                role: 'assistant',
+                content: delta,
+                timestamp: now,
+              };
+              setConversations((prev) =>
+                prev.map((c) =>
+                  c.id === targetConversationId
+                    ? {
+                        ...c,
+                        messages: [...c.messages, assistantMessage],
+                        updatedAt: now,
+                      }
+                    : c,
+                ),
+              );
+            } else {
+              setConversations((prev) =>
+                prev.map((c) =>
+                  c.id === targetConversationId
+                    ? {
+                        ...c,
+                        messages: c.messages.map((m) =>
+                          m.id === assistantId ? { ...m, content: m.content + delta } : m,
+                        ),
+                      }
+                    : c,
+                ),
+              );
+            }
+          },
+          onDone: (model) => {
+            if (model) setModelName(model);
+            setGeminiConfigured(true);
+          },
+        },
+      );
+    } catch (err) {
+      if (controller.signal.aborted) {
+        return;
+      }
+      setError(extractApiErrorMessage(err));
+      setLastFailedPrompt(retryLabel);
+    } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
+      setIsLoading(false);
+      setIsWaitingForFirstToken(false);
+    }
+  };
+
   const submitMessage = async (textOverride?: string, isRetry = false) => {
     const text = (textOverride ?? input).trim();
     if (!text || isLoading) return;
 
-    setError(null);
-    setLastFailedPrompt(null);
     if (!textOverride) {
       setInput('');
     }
@@ -172,37 +288,67 @@ export default function App() {
       }
     }
 
-    setIsLoading(true);
-    try {
-      const response = await sendChatMessage(
-        historyForApi.map(({ role, content }) => ({ role, content })),
-      );
-      const assistantMessage: ChatMessageType = {
-        id: createId(),
-        role: 'assistant',
-        content: response.reply,
-        timestamp: new Date().toISOString(),
-      };
+    await runStreamForHistory(targetConversationId, historyForApi, text);
+  };
 
-      setModelName(response.model);
-      setGeminiConfigured(true);
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.id === targetConversationId
-            ? {
-                ...c,
-                messages: [...c.messages, assistantMessage],
-                updatedAt: assistantMessage.timestamp,
-              }
-            : c,
-        ),
-      );
-    } catch (err) {
-      setError(extractApiErrorMessage(err));
-      setLastFailedPrompt(text);
-    } finally {
-      setIsLoading(false);
+  const handleEditMessage = async (messageId: string, newContent: string) => {
+    if (!activeConversationId || isLoading) return;
+    const conv = conversations.find((c) => c.id === activeConversationId);
+    if (!conv) return;
+
+    const index = conv.messages.findIndex((m) => m.id === messageId);
+    if (index === -1) return;
+
+    const updatedUserMessage: ChatMessageType = {
+      ...conv.messages[index],
+      content: newContent,
+      timestamp: new Date().toISOString(),
+    };
+    const truncatedHistory = [...conv.messages.slice(0, index), updatedUserMessage];
+
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.id === activeConversationId
+          ? {
+              ...c,
+              messages: truncatedHistory,
+              updatedAt: updatedUserMessage.timestamp,
+            }
+          : c,
+      ),
+    );
+
+    await runStreamForHistory(activeConversationId, truncatedHistory, newContent);
+  };
+
+  const handleRegenerate = async () => {
+    if (!activeConversationId || isLoading) return;
+    const conv = conversations.find((c) => c.id === activeConversationId);
+    if (!conv || conv.messages.length === 0) return;
+
+    // Remove trailing assistant message(s) so history ends with the last user prompt
+    let cutIndex = conv.messages.length;
+    while (cutIndex > 0 && conv.messages[cutIndex - 1].role === 'assistant') {
+      cutIndex -= 1;
     }
+    if (cutIndex === 0) return;
+
+    const historyToKeep = conv.messages.slice(0, cutIndex);
+    const lastUserText = historyToKeep[historyToKeep.length - 1].content;
+
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.id === activeConversationId
+          ? {
+              ...c,
+              messages: historyToKeep,
+              updatedAt: new Date().toISOString(),
+            }
+          : c,
+      ),
+    );
+
+    await runStreamForHistory(activeConversationId, historyToKeep, lastUserText);
   };
 
   const handleRetry = () => {
@@ -219,6 +365,7 @@ export default function App() {
         onClose={() => setSidebarOpen(false)}
         onNewChat={handleNewChat}
         onSelectConversation={handleSelectConversation}
+        onRenameConversation={handleRenameConversation}
         onDeleteConversation={handleDeleteConversation}
         geminiConfigured={geminiConfigured}
       />
@@ -239,10 +386,17 @@ export default function App() {
             <WelcomeScreen onSelectPrompt={(prompt) => void submitMessage(prompt)} />
           ) : (
             <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-4 py-6">
-              {messages.map((message) => (
-                <ChatMessage key={message.id} message={message} />
+              {messages.map((message, index) => (
+                <ChatMessage
+                  key={message.id}
+                  message={message}
+                  isLastAssistant={index === lastAssistantIndex}
+                  isLoading={isLoading}
+                  onEditMessage={(id, content) => void handleEditMessage(id, content)}
+                  onRegenerate={() => void handleRegenerate()}
+                />
               ))}
-              {isLoading && <TypingIndicator />}
+              {isWaitingForFirstToken && <TypingIndicator />}
               {error && (
                 <ErrorBanner
                   message={error}
@@ -265,6 +419,7 @@ export default function App() {
           value={input}
           onChange={setInput}
           onSend={() => void submitMessage()}
+          onStop={stopGenerating}
           isLoading={isLoading}
         />
       </main>

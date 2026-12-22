@@ -59,6 +59,94 @@ export async function sendChatMessage(
   return data;
 }
 
+export interface StreamHandlers {
+  onChunk: (delta: string, model: string) => void;
+  onDone: (model?: string) => void;
+  signal?: AbortSignal;
+}
+
+interface SsePayload {
+  delta?: string;
+  model?: string;
+  done?: boolean;
+  error?: string;
+}
+
+export async function streamChatMessage(
+  messages: ApiMessagePayload[],
+  handlers: StreamHandlers,
+): Promise<void> {
+  const response = await fetch(`${baseURL}/api/chat/stream`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messages } satisfies ChatApiRequest),
+    signal: handlers.signal,
+  });
+
+  if (!response.ok) {
+    let message = `Request failed with status ${response.status}. Please try again.`;
+    try {
+      const body = (await response.json()) as FastAPIErrorBody;
+      if (typeof body.detail === 'string' && body.detail.trim()) {
+        message = body.detail;
+      }
+    } catch {
+      // Ignore JSON parse errors on non-JSON error bodies
+    }
+    throw new Error(message);
+  }
+
+  if (!response.body) {
+    throw new Error('Streaming is not supported in this browser.');
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let lastModel: string | undefined;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+    const events = buffer.split('\n\n');
+    buffer = events.pop() ?? '';
+
+    for (const rawEvent of events) {
+      const lines = rawEvent.split('\n');
+      for (const line of lines) {
+        if (!line.startsWith('data:')) continue;
+        const jsonStr = line.slice(5).trim();
+        if (!jsonStr) continue;
+
+        let parsed: SsePayload;
+        try {
+          parsed = JSON.parse(jsonStr) as SsePayload;
+        } catch {
+          continue;
+        }
+
+        if (parsed.error) {
+          throw new Error(parsed.error);
+        }
+        if (parsed.model) {
+          lastModel = parsed.model;
+        }
+        if (parsed.delta) {
+          handlers.onChunk(parsed.delta, parsed.model ?? lastModel ?? '');
+        }
+        if (parsed.done) {
+          handlers.onDone(parsed.model ?? lastModel);
+          return;
+        }
+      }
+    }
+  }
+
+  handlers.onDone(lastModel);
+}
+
 export async function checkBackendHealth(): Promise<HealthApiResponse> {
   const { data } = await apiClient.get<HealthApiResponse>('/api/health');
   return data;

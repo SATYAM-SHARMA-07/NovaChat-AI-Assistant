@@ -1,7 +1,7 @@
 """Service wrapper around the official Google GenAI (Gemini) Python SDK."""
 
 import logging
-from typing import List
+from typing import AsyncIterator, List
 
 from google import genai
 from google.genai import types
@@ -38,17 +38,9 @@ class GeminiService:
             else None
         )
 
-    async def generate_reply(self, messages: List[Message]) -> tuple[str, str]:
-        """Send conversation messages to Gemini and return (reply_text, model_name)."""
-        if self._client is None:
-            raise GeminiServiceError(
-                status_code=503,
-                message=(
-                    "Gemini API key is not configured on the server. "
-                    "Set GEMINI_API_KEY in backend/.env and restart the backend."
-                ),
-            )
-
+    def _build_request(
+        self, messages: List[Message]
+    ) -> tuple[List[types.Content], types.GenerateContentConfig]:
         contents: List[types.Content] = []
         for msg in messages:
             if msg.role == "user":
@@ -65,49 +57,68 @@ class GeminiService:
                         parts=[types.Part.from_text(text=msg.content)],
                     )
                 )
-
         config = types.GenerateContentConfig(
             system_instruction=self._settings.system_prompt,
         )
+        return contents, config
+
+    def _map_api_error(self, exc: APIError) -> GeminiServiceError:
+        code = exc.code or 502
+        logger.warning("Gemini API error (status %s): %s", code, exc)
+        if code in (401, 403):
+            return GeminiServiceError(
+                status_code=401,
+                message="Invalid or unauthorized Gemini API key. Please check GEMINI_API_KEY in backend/.env.",
+            )
+        if code == 429:
+            return GeminiServiceError(
+                status_code=429,
+                message="Gemini rate limit or quota exceeded. Please try again shortly.",
+            )
+        if code == 400:
+            return GeminiServiceError(
+                status_code=400,
+                message="The request was rejected by the Gemini API. Check your model name and input.",
+            )
+        if code == 404:
+            return GeminiServiceError(
+                status_code=404,
+                message=f"Gemini model '{self._settings.gemini_model}' was not found. Check GEMINI_MODEL in backend/.env.",
+            )
+        if code == 504:
+            return GeminiServiceError(
+                status_code=504,
+                message="The Gemini API took too long to respond. Please try again.",
+            )
+        return GeminiServiceError(
+            status_code=502,
+            message=f"Gemini API returned an error (HTTP {code}).",
+        )
+
+    def _ensure_client(self) -> genai.Client:
+        if self._client is None:
+            raise GeminiServiceError(
+                status_code=503,
+                message=(
+                    "Gemini API key is not configured on the server. "
+                    "Set GEMINI_API_KEY in backend/.env and restart the backend."
+                ),
+            )
+        return self._client
+
+    async def generate_reply(self, messages: List[Message]) -> tuple[str, str]:
+        """Send conversation messages to Gemini and return (reply_text, model_name)."""
+        client = self._ensure_client()
+        contents, config = self._build_request(messages)
 
         try:
-            response = await self._client.aio.models.generate_content(
+            response = await client.aio.models.generate_content(
                 model=self._settings.gemini_model,
                 contents=contents,
                 config=config,
             )
         except APIError as exc:
-            code = exc.code or 502
-            logger.warning("Gemini API error (status %s): %s", code, exc)
-            if code in (401, 403):
-                raise GeminiServiceError(
-                    status_code=401,
-                    message="Invalid or unauthorized Gemini API key. Please check GEMINI_API_KEY in backend/.env.",
-                ) from exc
-            if code == 429:
-                raise GeminiServiceError(
-                    status_code=429,
-                    message="Gemini rate limit or quota exceeded. Please try again shortly.",
-                ) from exc
-            if code == 400:
-                raise GeminiServiceError(
-                    status_code=400,
-                    message="The request was rejected by the Gemini API. Check your model name and input.",
-                ) from exc
-            if code == 404:
-                raise GeminiServiceError(
-                    status_code=404,
-                    message=f"Gemini model '{self._settings.gemini_model}' was not found. Check GEMINI_MODEL in backend/.env.",
-                ) from exc
-            if code == 504:
-                raise GeminiServiceError(
-                    status_code=504,
-                    message="The Gemini API took too long to respond. Please try again.",
-                ) from exc
-            raise GeminiServiceError(
-                status_code=502,
-                message=f"Gemini API returned an error (HTTP {code}).",
-            ) from exc
+            raise self._map_api_error(exc) from exc
         except Exception as exc:
             logger.exception("Unexpected error communicating with Gemini API")
             raise GeminiServiceError(
@@ -123,3 +134,33 @@ class GeminiService:
             )
 
         return text.strip(), response.model_version or self._settings.gemini_model
+
+    async def stream_reply(
+        self, messages: List[Message]
+    ) -> AsyncIterator[tuple[str, str]]:
+        """Stream reply chunks from Gemini as (text_chunk, model_name) tuples."""
+        client = self._ensure_client()
+        contents, config = self._build_request(messages)
+
+        try:
+            stream = await client.aio.models.generate_content_stream(
+                model=self._settings.gemini_model,
+                contents=contents,
+                config=config,
+            )
+            async for chunk in stream:
+                text = getattr(chunk, "text", None)
+                if text:
+                    model_name = (
+                        getattr(chunk, "model_version", None)
+                        or self._settings.gemini_model
+                    )
+                    yield text, model_name
+        except APIError as exc:
+            raise self._map_api_error(exc) from exc
+        except Exception as exc:
+            logger.exception("Unexpected error streaming from Gemini API")
+            raise GeminiServiceError(
+                status_code=500,
+                message="An unexpected server error occurred while streaming a response.",
+            ) from exc
