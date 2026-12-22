@@ -4,6 +4,7 @@ import type {
   ChatApiRequest,
   ChatApiResponse,
   HealthApiResponse,
+  TitleApiResponse,
 } from '../types/chat';
 
 const rawBaseUrl = import.meta.env.VITE_API_URL?.trim() || '';
@@ -150,4 +151,9 @@ export async function streamChatMessage(
 export async function checkBackendHealth(): Promise<HealthApiResponse> {
   const { data } = await apiClient.get<HealthApiResponse>('/api/health');
   return data;
+}
+
+export async function generateConversationTitle(message: string): Promise<string> {
+  const { data } = await apiClient.post<TitleApiResponse>('/api/title', { message });
+  return data.title;
 }

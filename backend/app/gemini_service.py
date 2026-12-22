@@ -164,3 +164,30 @@ class GeminiService:
                 status_code=500,
                 message="An unexpected server error occurred while streaming a response.",
             ) from exc
+
+    async def generate_title(self, user_message: str) -> str:
+        """Generate a concise 3-5 word conversation title from the first user message."""
+        client = self._ensure_client()
+        prompt = (
+            "Generate a concise, clear title of 3 to 5 words for a chat that starts with this message. "
+            "Return ONLY the title text with no quotes, no trailing period, and no markdown.\n\n"
+            f"Message: {user_message[:600]}"
+        )
+        try:
+            response = await client.aio.models.generate_content(
+                model=self._settings.gemini_model,
+                contents=prompt,
+            )
+            title = (response.text or "").strip().strip('"\'.,:;!?')
+            # Collapse whitespace and limit length
+            title = " ".join(title.split())
+            return title[:60] if title else user_message[:40].strip()
+        except APIError as exc:
+            logger.warning("Failed to auto-generate title (status %s): %s", exc.code, exc)
+            raise self._map_api_error(exc) from exc
+        except Exception as exc:
+            logger.warning("Unexpected error generating title: %s", exc)
+            raise GeminiServiceError(
+                status_code=500,
+                message="Unable to generate a conversation title.",
+            ) from exc

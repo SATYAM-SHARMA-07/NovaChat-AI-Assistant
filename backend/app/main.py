@@ -11,7 +11,13 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from .config import Settings, get_settings
 from .gemini_service import GeminiService, GeminiServiceError
-from .schemas import ChatRequest, ChatResponse, HealthResponse
+from .schemas import (
+    ChatRequest,
+    ChatResponse,
+    HealthResponse,
+    TitleRequest,
+    TitleResponse,
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -136,3 +142,16 @@ async def chat_stream(
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@app.post("/api/title", response_model=TitleResponse, tags=["Chat"])
+async def generate_title(
+    payload: TitleRequest,
+    service: GeminiService = Depends(get_gemini_service),
+) -> TitleResponse:
+    """Generate a concise 3-5 word title for a new conversation."""
+    cleaned = payload.message.strip()
+    if not cleaned:
+        raise HTTPException(status_code=400, detail="Message cannot be blank.")
+    title = await service.generate_title(cleaned)
+    return TitleResponse(title=title)

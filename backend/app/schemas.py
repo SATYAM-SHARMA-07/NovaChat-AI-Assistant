@@ -60,3 +60,15 @@ class HealthResponse(BaseModel):
     status: str
     model: str
     gemini_configured: bool
+
+
+class TitleRequest(BaseModel):
+    """Request payload accepted by POST /api/title."""
+
+    message: str = Field(..., min_length=1, max_length=2000)
+
+
+class TitleResponse(BaseModel):
+    """Response payload returned by POST /api/title."""
+
+    title: str

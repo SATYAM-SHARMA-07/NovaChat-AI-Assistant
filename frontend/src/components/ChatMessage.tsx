@@ -95,6 +95,17 @@ function formatTime(iso: string): string {
   }
 }
 
+function countWords(text: string): number {
+  const trimmed = text.trim();
+  if (!trimmed) return 0;
+  return trimmed.split(/\s+/).length;
+}
+
+function formatDuration(ms: number): string {
+  if (ms < 1000) return `${Math.max(1, Math.round(ms))}ms`;
+  return `${(ms / 1000).toFixed(1)}s`;
+}
+
 export function ChatMessage({
   message,
   isLastAssistant = false,
@@ -256,6 +267,15 @@ export function ChatMessage({
           }`}
         >
           <span>{formatTime(message.timestamp)}</span>
+
+          {!isUser && message.content && (
+            <span className="text-[10px] text-slate-400/90 dark:text-slate-500">
+              &middot; {countWords(message.content)} {countWords(message.content) === 1 ? 'word' : 'words'}
+              {typeof message.responseTimeMs === 'number'
+                ? ` · ${formatDuration(message.responseTimeMs)}`
+                : ''}
+            </span>
+          )}
 
           {!isEditing && message.content && (
             <div className="flex items-center gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">

@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import {
   Check,
   MessageSquare,
   Pencil,
+  Pin,
+  PinOff,
   Plus,
   Search,
   Sparkles,
@@ -15,10 +17,12 @@ interface SidebarProps {
   conversations: Conversation[];
   activeConversationId: string | null;
   isOpen: boolean;
+  searchInputRef?: RefObject<HTMLInputElement>;
   onClose: () => void;
   onNewChat: () => void;
   onSelectConversation: (id: string) => void;
   onRenameConversation: (id: string, title: string) => void;
+  onTogglePinConversation: (id: string) => void;
   onDeleteConversation: (id: string) => void;
   geminiConfigured: boolean | null;
 }
@@ -27,10 +31,12 @@ export function Sidebar({
   conversations,
   activeConversationId,
   isOpen,
+  searchInputRef,
   onClose,
   onNewChat,
   onSelectConversation,
   onRenameConversation,
+  onTogglePinConversation,
   onDeleteConversation,
   geminiConfigured,
 }: SidebarProps) {
@@ -55,6 +61,9 @@ export function Sidebar({
       )
     : conversations;
 
+  const pinnedConversations = filteredConversations.filter((c) => Boolean(c.pinned));
+  const recentConversations = filteredConversations.filter((c) => !c.pinned);
+
   const commitRename = () => {
     if (!editingId) return;
     const cleaned = draftTitle.trim();
@@ -62,6 +71,118 @@ export function Sidebar({
       onRenameConversation(editingId, cleaned);
     }
     setEditingId(null);
+  };
+
+  const renderConversationRow = (conv: Conversation) => {
+    const isActive = conv.id === activeConversationId;
+    const isEditing = editingId === conv.id;
+    const isPinned = Boolean(conv.pinned);
+
+    return (
+      <div
+        key={conv.id}
+        className={`group flex items-center gap-1 rounded-xl px-2.5 py-2 text-sm transition-colors ${
+          isActive
+            ? 'bg-accent-50 text-slate-900 ring-1 ring-accent-500/25 dark:bg-navy-800 dark:text-white dark:ring-navy-600/70'
+            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-navy-850 dark:hover:text-white'
+        }`}
+      >
+        {isEditing ? (
+          <>
+            <input
+              ref={editInputRef}
+              type="text"
+              value={draftTitle}
+              onChange={(e) => setDraftTitle(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  commitRename();
+                } else if (e.key === 'Escape') {
+                  setEditingId(null);
+                }
+              }}
+              onBlur={commitRename}
+              maxLength={80}
+              aria-label="Rename conversation"
+              className="min-w-0 flex-1 rounded bg-white px-2 py-0.5 text-xs text-slate-900 ring-1 ring-accent-500/60 focus:outline-none dark:bg-navy-950 dark:text-white dark:ring-accent-500/50"
+            />
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                commitRename();
+              }}
+              className="rounded-md p-1 text-emerald-600 hover:bg-slate-200 dark:text-emerald-400 dark:hover:bg-navy-700"
+              aria-label="Save name"
+            >
+              <Check className="h-3.5 w-3.5" />
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                onSelectConversation(conv.id);
+                onClose();
+              }}
+              className="flex min-w-0 flex-1 items-center gap-2 text-left"
+            >
+              {isPinned ? (
+                <Pin className="h-3.5 w-3.5 shrink-0 text-accent-600 dark:text-accent-400" />
+              ) : (
+                <MessageSquare
+                  className={`h-4 w-4 shrink-0 ${
+                    isActive
+                      ? 'text-accent-600 dark:text-accent-400'
+                      : 'text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-400'
+                  }`}
+                />
+              )}
+              <span className="truncate">{conv.title}</span>
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onTogglePinConversation(conv.id);
+              }}
+              className="rounded-md p-1 text-slate-400 opacity-0 transition-all hover:bg-slate-200 hover:text-accent-600 focus:opacity-100 group-hover:opacity-100 dark:text-slate-500 dark:hover:bg-navy-700 dark:hover:text-accent-400"
+              aria-label={isPinned ? `Unpin ${conv.title}` : `Pin ${conv.title}`}
+              title={isPinned ? 'Unpin' : 'Pin'}
+            >
+              {isPinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setEditingId(conv.id);
+                setDraftTitle(conv.title);
+              }}
+              className="rounded-md p-1 text-slate-400 opacity-0 transition-all hover:bg-slate-200 hover:text-slate-900 focus:opacity-100 group-hover:opacity-100 dark:text-slate-500 dark:hover:bg-navy-700 dark:hover:text-slate-100"
+              aria-label={`Rename conversation ${conv.title}`}
+              title="Rename"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDeleteConversation(conv.id);
+              }}
+              className="rounded-md p-1 text-slate-400 opacity-0 transition-all hover:bg-slate-200 hover:text-red-500 focus:opacity-100 group-hover:opacity-100 dark:text-slate-500 dark:hover:bg-navy-700 dark:hover:text-red-400"
+              aria-label={`Delete conversation ${conv.title}`}
+              title="Delete"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          </>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -110,6 +231,7 @@ export function Sidebar({
               onNewChat();
               onClose();
             }}
+            title="New Chat (Ctrl+Shift+O)"
             className="flex w-full items-center justify-center gap-2 rounded-xl border border-accent-500/30 bg-accent-50 px-3.5 py-2.5 text-sm font-medium text-accent-700 transition-all hover:border-accent-500/50 hover:bg-accent-100 active:scale-[0.98] dark:bg-accent-600/15 dark:text-accent-400 dark:hover:border-accent-400/50 dark:hover:bg-accent-600/25 dark:hover:text-white"
           >
             <Plus className="h-4 w-4" />
@@ -123,14 +245,15 @@ export function Sidebar({
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
               <input
+                ref={searchInputRef}
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search chats..."
                 aria-label="Search conversations"
-                className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-7 text-xs text-slate-800 placeholder-slate-400 transition-colors focus:border-accent-500/60 focus:outline-none dark:border-navy-700/70 dark:bg-navy-950/60 dark:text-slate-200 dark:placeholder-slate-500"
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-14 text-xs text-slate-800 placeholder-slate-400 transition-colors focus:border-accent-500/60 focus:outline-none dark:border-navy-700/70 dark:bg-navy-950/60 dark:text-slate-200 dark:placeholder-slate-500"
               />
-              {searchQuery && (
+              {searchQuery ? (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
@@ -139,6 +262,10 @@ export function Sidebar({
                 >
                   <X className="h-3 w-3" />
                 </button>
+              ) : (
+                <kbd className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded border border-slate-200 bg-white px-1 py-0.5 font-mono text-[9px] text-slate-400 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-500 sm:inline-block">
+                  Ctrl K
+                </kbd>
               )}
             </div>
           </div>
@@ -149,7 +276,7 @@ export function Sidebar({
           {conversations.length === 0 ? (
             <div className="px-2 py-8 text-center">
               <p className="text-xs text-slate-500">No conversations yet.</p>
-              <p className="mt-1 text-[11px] text-slate-600">
+              <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-600">
                 Start chatting to build your history.
               </p>
             </div>
@@ -158,104 +285,24 @@ export function Sidebar({
               <p className="text-xs text-slate-500">No matching chats.</p>
             </div>
           ) : (
-            <div className="space-y-1">
-              <p className="px-2 pb-1.5 pt-2 text-[11px] font-medium uppercase tracking-wider text-slate-500">
-                {trimmedQuery ? 'Matches' : 'Recent'}
-              </p>
-              {filteredConversations.map((conv) => {
-                const isActive = conv.id === activeConversationId;
-                const isEditing = editingId === conv.id;
+            <div className="space-y-3">
+              {pinnedConversations.length > 0 && (
+                <div className="space-y-1">
+                  <p className="px-2 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                    Pinned
+                  </p>
+                  {pinnedConversations.map(renderConversationRow)}
+                </div>
+              )}
 
-                return (
-                  <div
-                    key={conv.id}
-                    className={`group flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-sm transition-colors ${
-                      isActive
-                        ? 'bg-accent-50 text-slate-900 ring-1 ring-accent-500/25 dark:bg-navy-800 dark:text-white dark:ring-navy-600/70'
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-navy-850 dark:hover:text-white'
-                    }`}
-                  >
-                    {isEditing ? (
-                      <>
-                        <input
-                          ref={editInputRef}
-                          type="text"
-                          value={draftTitle}
-                          onChange={(e) => setDraftTitle(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              commitRename();
-                            } else if (e.key === 'Escape') {
-                              setEditingId(null);
-                            }
-                          }}
-                          onBlur={commitRename}
-                          maxLength={80}
-                          aria-label="Rename conversation"
-                          className="min-w-0 flex-1 rounded bg-white px-2 py-0.5 text-xs text-slate-900 ring-1 ring-accent-500/60 focus:outline-none dark:bg-navy-950 dark:text-white dark:ring-accent-500/50"
-                        />
-                        <button
-                          type="button"
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            commitRename();
-                          }}
-                          className="rounded-md p-1 text-emerald-600 hover:bg-slate-200 dark:text-emerald-400 dark:hover:bg-navy-700"
-                          aria-label="Save name"
-                        >
-                          <Check className="h-3.5 w-3.5" />
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onSelectConversation(conv.id);
-                            onClose();
-                          }}
-                          className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-                        >
-                          <MessageSquare
-                            className={`h-4 w-4 shrink-0 ${
-                              isActive
-                                ? 'text-accent-600 dark:text-accent-400'
-                                : 'text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-400'
-                            }`}
-                          />
-                          <span className="truncate">{conv.title}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setEditingId(conv.id);
-                            setDraftTitle(conv.title);
-                          }}
-                          className="rounded-md p-1 text-slate-400 opacity-0 transition-all hover:bg-slate-200 hover:text-slate-900 focus:opacity-100 group-hover:opacity-100 dark:text-slate-500 dark:hover:bg-navy-700 dark:hover:text-slate-100"
-                          aria-label={`Rename conversation ${conv.title}`}
-                          title="Rename"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onDeleteConversation(conv.id);
-                          }}
-                          className="rounded-md p-1 text-slate-400 opacity-0 transition-all hover:bg-slate-200 hover:text-red-500 focus:opacity-100 group-hover:opacity-100 dark:text-slate-500 dark:hover:bg-navy-700 dark:hover:text-red-400"
-                          aria-label={`Delete conversation ${conv.title}`}
-                          title="Delete"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </>
-                    )}
-                  </div>
-                );
-              })}
+              {recentConversations.length > 0 && (
+                <div className="space-y-1">
+                  <p className="px-2 pb-1 pt-1 text-[11px] font-medium uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                    {trimmedQuery ? 'Matches' : 'Recent'}
+                  </p>
+                  {recentConversations.map(renderConversationRow)}
+                </div>
+              )}
             </div>
           )}
         </div>

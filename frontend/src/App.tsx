@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowDown } from 'lucide-react';
 import { ChatInput } from './components/ChatInput';
 import { ChatMessage } from './components/ChatMessage';
 import { ErrorBanner } from './components/ErrorBanner';
@@ -9,6 +10,7 @@ import { WelcomeScreen } from './components/WelcomeScreen';
 import {
   checkBackendHealth,
   extractApiErrorMessage,
+  generateConversationTitle,
   streamChatMessage,
 } from './services/api';
 import type { ChatMessage as ChatMessageType, Conversation } from './types/chat';
@@ -64,6 +66,16 @@ export default function App() {
   const [modelName, setModelName] = useState<string | null>(null);
   const [geminiConfigured, setGeminiConfigured] = useState<boolean | null>(null);
   const [theme, setTheme] = useState<Theme>(() => loadTheme());
+  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
+
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  const activeConversation =
+    conversations.find((c) => c.id === activeConversationId) ?? null;
+  const messages = activeConversation?.messages ?? [];
 
   useEffect(() => {
     const root = document.documentElement;
@@ -82,13 +94,6 @@ export default function App() {
   const toggleTheme = () => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
-
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  const abortControllerRef = useRef<AbortController | null>(null);
-
-  const activeConversation =
-    conversations.find((c) => c.id === activeConversationId) ?? null;
-  const messages = activeConversation?.messages ?? [];
 
   // Find index of last assistant message for the Regenerate button
   let lastAssistantIndex = -1;
@@ -133,36 +138,80 @@ export default function App() {
     };
   }, []);
 
-  // Auto-scroll to newest content
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length, isLoading, messages[messages.length - 1]?.content]);
-
-  const stopGenerating = () => {
+  const stopGenerating = useCallback(() => {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
     setIsLoading(false);
     setIsWaitingForFirstToken(false);
-  };
+  }, []);
 
-  const handleNewChat = () => {
+  const handleNewChat = useCallback(() => {
     stopGenerating();
     setActiveConversationId(null);
     setInput('');
     setError(null);
     setLastFailedPrompt(null);
+    setShowScrollToBottom(false);
+  }, [stopGenerating]);
+
+  // Global keyboard shortcuts: Ctrl/Cmd+K (search chats), Ctrl/Cmd+Shift+O (new chat)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+
+      if (e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSidebarOpen(true);
+        window.setTimeout(() => {
+          searchInputRef.current?.focus();
+          searchInputRef.current?.select();
+        }, 40);
+      } else if (e.shiftKey && e.key.toLowerCase() === 'o') {
+        e.preventDefault();
+        handleNewChat();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [handleNewChat]);
+
+  const handleScroll = () => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setShowScrollToBottom(distanceFromBottom > 120);
   };
+
+  const scrollToBottom = (behavior: ScrollBehavior = 'smooth') => {
+    messagesEndRef.current?.scrollIntoView({ behavior });
+  };
+
+  // Auto-scroll to newest content when already near bottom
+  useEffect(() => {
+    if (!showScrollToBottom) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [messages.length, isLoading, messages[messages.length - 1]?.content, showScrollToBottom]);
 
   const handleSelectConversation = (id: string) => {
     stopGenerating();
     setActiveConversationId(id);
     setError(null);
     setLastFailedPrompt(null);
+    setShowScrollToBottom(false);
   };
 
   const handleRenameConversation = (id: string, title: string) => {
     setConversations((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, title } : c)),
+      prev.map((c) => (c.id === id ? { ...c, title, titleGenerated: true } : c)),
+    );
+  };
+
+  const handleTogglePinConversation = (id: string) => {
+    setConversations((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, pinned: !c.pinned } : c)),
     );
   };
 
@@ -186,6 +235,23 @@ export default function App() {
     handleDeleteConversation(activeConversationId);
   };
 
+  const maybeGenerateSmartTitle = (conversationId: string, firstMessage: string) => {
+    void generateConversationTitle(firstMessage)
+      .then((smartTitle) => {
+        if (!smartTitle) return;
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === conversationId && !c.titleGenerated
+              ? { ...c, title: smartTitle, titleGenerated: true }
+              : c,
+          ),
+        );
+      })
+      .catch(() => {
+        // Keep the fallback derived title silently if smart title generation fails
+      });
+  };
+
   const runStreamForHistory = async (
     targetConversationId: string,
     historyForApi: ChatMessageType[],
@@ -195,6 +261,7 @@ export default function App() {
     abortControllerRef.current = controller;
 
     const assistantId = createId();
+    const startTime = performance.now();
     let assistantInserted = false;
 
     setIsLoading(true);
@@ -250,6 +317,19 @@ export default function App() {
           onDone: (model) => {
             if (model) setModelName(model);
             setGeminiConfigured(true);
+            const elapsedMs = Math.round(performance.now() - startTime);
+            setConversations((prev) =>
+              prev.map((c) =>
+                c.id === targetConversationId
+                  ? {
+                      ...c,
+                      messages: c.messages.map((m) =>
+                        m.id === assistantId ? { ...m, responseTimeMs: elapsedMs } : m,
+                      ),
+                    }
+                  : c,
+              ),
+            );
           },
         },
       );
@@ -286,14 +366,18 @@ export default function App() {
 
     let targetConversationId = activeConversationId;
     let historyForApi: ChatMessageType[];
+    let isNewConversation = false;
 
     if (!targetConversationId) {
+      isNewConversation = true;
       targetConversationId = createId();
       const newConversation: Conversation = {
         id: targetConversationId,
         title: deriveTitle(text),
         messages: [userMessage],
         updatedAt: now,
+        pinned: false,
+        titleGenerated: false,
       };
       historyForApi = [userMessage];
       setActiveConversationId(targetConversationId);
@@ -318,6 +402,10 @@ export default function App() {
       }
     }
 
+    setShowScrollToBottom(false);
+    if (isNewConversation) {
+      maybeGenerateSmartTitle(targetConversationId, text);
+    }
     await runStreamForHistory(targetConversationId, historyForApi, text);
   };
 
@@ -356,7 +444,6 @@ export default function App() {
     const conv = conversations.find((c) => c.id === activeConversationId);
     if (!conv || conv.messages.length === 0) return;
 
-    // Remove trailing assistant message(s) so history ends with the last user prompt
     let cutIndex = conv.messages.length;
     while (cutIndex > 0 && conv.messages[cutIndex - 1].role === 'assistant') {
       cutIndex -= 1;
@@ -392,10 +479,12 @@ export default function App() {
         conversations={conversations}
         activeConversationId={activeConversationId}
         isOpen={sidebarOpen}
+        searchInputRef={searchInputRef}
         onClose={() => setSidebarOpen(false)}
         onNewChat={handleNewChat}
         onSelectConversation={handleSelectConversation}
         onRenameConversation={handleRenameConversation}
+        onTogglePinConversation={handleTogglePinConversation}
         onDeleteConversation={handleDeleteConversation}
         geminiConfigured={geminiConfigured}
       />
@@ -413,7 +502,11 @@ export default function App() {
         />
 
         {/* Message area */}
-        <div className="flex flex-1 flex-col overflow-y-auto">
+        <div
+          ref={scrollContainerRef}
+          onScroll={handleScroll}
+          className="flex flex-1 flex-col overflow-y-auto"
+        >
           {messages.length === 0 ? (
             <WelcomeScreen onSelectPrompt={(prompt) => void submitMessage(prompt)} />
           ) : (
@@ -446,6 +539,19 @@ export default function App() {
             </div>
           )}
         </div>
+
+        {/* Floating scroll-to-bottom button */}
+        {showScrollToBottom && messages.length > 0 && (
+          <button
+            type="button"
+            onClick={() => scrollToBottom('smooth')}
+            aria-label="Scroll to bottom"
+            title="Scroll to bottom"
+            className="absolute bottom-28 left-1/2 z-20 flex h-9 w-9 -translate-x-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-600 shadow-lg backdrop-blur-sm transition-all hover:border-accent-400 hover:text-accent-600 active:scale-95 dark:border-navy-700 dark:bg-navy-900/95 dark:text-slate-300 dark:hover:border-accent-500/60 dark:hover:text-white animate-fade-in-up"
+          >
+            <ArrowDown className="h-4 w-4" />
+          </button>
+        )}
 
         <ChatInput
           value={input}

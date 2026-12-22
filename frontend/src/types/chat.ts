@@ -5,6 +5,7 @@ export interface ChatMessage {
   role: Role;
   content: string;
   timestamp: string;
+  responseTimeMs?: number;
 }
 
 export interface Conversation {
@@ -12,6 +13,8 @@ export interface Conversation {
   title: string;
   messages: ChatMessage[];
   updatedAt: string;
+  pinned?: boolean;
+  titleGenerated?: boolean;
 }
 
 export interface ApiMessagePayload {
@@ -32,4 +35,8 @@ export interface HealthApiResponse {
   status: string;
   model: string;
   gemini_configured: boolean;
+}
+
+export interface TitleApiResponse {
+  title: string;
 }
