@@ -1,0 +1,74 @@
+import { useEffect, useRef, type FormEvent, type KeyboardEvent } from 'react';
+import { ArrowUp, Loader2 } from 'lucide-react';
+
+interface ChatInputProps {
+  value: string;
+  onChange: (value: string) => void;
+  onSend: () => void;
+  isLoading: boolean;
+}
+
+export function ChatInput({ value, onChange, onSend, isLoading }: ChatInputProps) {
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
+  }, [value]);
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!value.trim() || isLoading) return;
+    onSend();
+  };
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      if (!value.trim() || isLoading) return;
+      onSend();
+    }
+  };
+
+  const canSend = value.trim().length > 0 && !isLoading;
+
+  return (
+    <div className="shrink-0 border-t border-navy-800/70 bg-gradient-to-t from-navy-950 via-navy-950/95 to-navy-950/80 px-4 pb-4 pt-3 backdrop-blur-md">
+      <form
+        onSubmit={handleSubmit}
+        className="mx-auto flex w-full max-w-3xl items-end gap-2 rounded-2xl border border-navy-700/80 bg-navy-900/90 p-2 pl-4 shadow-xl shadow-black/25 transition-colors focus-within:border-accent-500/60 focus-within:ring-1 focus-within:ring-accent-500/25"
+      >
+        <textarea
+          ref={textareaRef}
+          rows={1}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={handleKeyDown}
+          placeholder="Message NovaChat..."
+          disabled={isLoading}
+          className="max-h-44 flex-1 resize-none bg-transparent py-2 text-sm leading-relaxed text-slate-100 placeholder-slate-500 focus:outline-none disabled:opacity-60"
+          aria-label="Message input"
+        />
+        <button
+          type="submit"
+          disabled={!canSend}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-600 text-white shadow-md shadow-accent-600/30 transition-all hover:bg-accent-500 active:scale-95 disabled:cursor-not-allowed disabled:bg-navy-800 disabled:text-slate-500 disabled:shadow-none"
+          aria-label="Send message"
+          title="Send message (Enter)"
+        >
+          {isLoading ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <ArrowUp className="h-4 w-4 stroke-[2.5]" />
+          )}
+        </button>
+      </form>
+      <p className="mx-auto mt-2 max-w-3xl text-center text-[11px] text-slate-500">
+        Press <kbd className="rounded bg-navy-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">Enter</kbd> to send &middot;{' '}
+        <kbd className="rounded bg-navy-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">Shift + Enter</kbd> for a new line
+      </p>
+    </div>
+  );
+}

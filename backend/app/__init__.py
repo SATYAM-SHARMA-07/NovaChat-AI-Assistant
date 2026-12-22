@@ -1,0 +1,1 @@
+"""NovaChat FastAPI backend package."""
